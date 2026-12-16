@@ -1,0 +1,57 @@
+# ===== Dependencies / Package Management =====
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+
+# Keep pnpm-lock.yaml and pnpm-workspace.yaml (lock dependencies, must be committed)
+
+# ===== Environment Variables and Keys =====
+.env
+.env.*
+!.env.example
+*.local
+*.secret
+
+# ===== JWT Related =====
+jwt/
+*.pem
+*.key
+*.p8
+*.jwk
+*.jwt
+*.token
+
+# ===== Build Artifacts and Caches =====
+dist/
+build/
+out/
+*.tsbuildinfo
+.cache/
+.tsx/
+.turbo/
+.eslintcache
+
+# ===== Tests and Coverage =====
+coverage/
+.nyc_output/
+
+# ===== Logs =====
+logs/
+*.log
+
+# ===== Editors and Operating Systems =====
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== Temporary Files =====
+*.tmp
+*.bak
+tmp/
+temp/
