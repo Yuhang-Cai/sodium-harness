@@ -208,8 +208,41 @@ Both paths are determined by `os-user-dirs`'s `projectDirs("sodium-harness")`, p
 | JWT private / public key | `<config directory>/jwt/ed25519-private.pem`, `<config directory>/jwt/ed25519-public.pem` |
 
 - Session data is maintained by the SQLite checkpointer, which creates its tables automatically; `/list`, `/switch`, and `/delete` query the `checkpoints` table directly.
-- The `config.json` schema is `{ qweather: { developerId, subjectId, jwtId, host, version } }`; `version` is fixed to `"1.00"` by the wizard and is currently unused.
+- The `config.json` schema is summarized in the next subsection.
 - Deleting `checkpoints.db` clears all local sessions and cannot be undone; deleting `config.json` re-triggers the wizard on next start; deleting the private key makes startup fail.
+
+### `config.json` structure overview
+
+`<config directory>/config.json` is the only JSON config file the program reads. Its shape (from `AppConfigSchema` in `src/jsonconfig.ts`):
+
+```json
+{
+  "qweather": {
+    "developerId": "<QWeather Developer ID>",
+    "subjectId": "<QWeather Subject ID>",
+    "jwtId": "<QWeather JWT ID (kid)>",
+    "host": "<QWeather API host, e.g. xxxxxxxx.re.qweatherapi.com>",
+    "version": "1.00"
+  }
+}
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `qweather` | object | Required. Currently the only supported top-level module. |
+| `qweather.developerId` | string | QWeather Developer ID, used as the JWT `iss` claim. |
+| `qweather.subjectId` | string | QWeather Subject ID, used as the JWT `sub` claim. |
+| `qweather.jwtId` | string | JWT ID, used as the JWT protected-header `kid`; must match the key registered in the QWeather console. |
+| `qweather.host` | string | QWeather API host without scheme or path, e.g. `xxxxxxxx.re.qweatherapi.com`; requests go to `https://<host>/geo/v2/city/lookup?...` and `https://<host>/weather/v1/hourly/...`. |
+| `qweather.version` | string | Always written as `"1.00"` by the wizard; currently unused by the code. |
+
+Notes:
+
+- All six fields (the nested object plus five strings) are required and validated by zod as strings only; values are not checked for validity, and there are no defaults.
+- The wizard writes compact JSON without indentation; the block above is formatted for readability only.
+- `pnpm tsx ./src/main.ts --fixConfig` regenerates and overwrites the whole file; manual edits take effect on the next run.
+- `qweather.version` is a field of the app config and is unrelated to the build version `VERSION` (`v0.01-alpha`) in `src/main.ts`.
+- No other JSON files are read by the program: sessions live in SQLite (`checkpoints.db`), and secrets live in `.env` and the `jwt/` PEM files.
 
 ## Known Limitations (Experimental Stage)
 
@@ -465,8 +498,41 @@ JWT Path <配置目录>/jwt/ed25519-private.pem
 | JWT 私钥 / 公钥 | `<配置目录>/jwt/ed25519-private.pem`、`<配置目录>/jwt/ed25519-public.pem` |
 
 - 会话数据由 SQLite checkpointer 自动建表维护；`/list`、`/switch`、`/delete` 通过直接查询 `checkpoints` 表实现。
-- `config.json` 的 schema 为 `{ qweather: { developerId, subjectId, jwtId, host, version } }`，其中 `version` 由向导固定写成 `"1.00"`，当前代码未使用。
+- `config.json` 的 schema 见下一小节。
 - 删除 `checkpoints.db` 等同于清空所有本地会话，注意不可恢复；删除 `config.json` 会在下次启动时重新进入向导；删除私钥会导致启动失败。
+
+### `config.json` 结构概览
+
+`<配置目录>/config.json` 是程序读取的唯一 JSON 配置文件，结构如下（来自 `src/jsonconfig.ts` 中的 `AppConfigSchema`）：
+
+```json
+{
+  "qweather": {
+    "developerId": "<QWeather Developer ID>",
+    "subjectId": "<QWeather Subject ID>",
+    "jwtId": "<QWeather JWT ID (kid)>",
+    "host": "<QWeather API host, e.g. xxxxxxxx.re.qweatherapi.com>",
+    "version": "1.00"
+  }
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `qweather` | object | 必填。当前唯一支持的一级模块。 |
+| `qweather.developerId` | string | QWeather Developer ID，作为 JWT 的 `iss`。 |
+| `qweather.subjectId` | string | QWeather Subject ID，作为 JWT 的 `sub`。 |
+| `qweather.jwtId` | string | QWeather JWT ID，作为 JWT 受保护头的 `kid`，需与 QWeather 控制台里绑定的公钥一致。 |
+| `qweather.host` | string | QWeather API Host，不含协议和路径，例如 `xxxxxxxx.re.qweatherapi.com`；请求地址为 `https://<host>/geo/v2/city/lookup?...` 与 `https://<host>/weather/v1/hourly/...`。 |
+| `qweather.version` | string | 向导固定写入 `"1.00"`，当前代码未使用。 |
+
+补充说明：
+
+- 嵌套对象 + 5 个字符串字段全部必填，zod 只校验“是否为字符串”，不校验值是否有效，也没有默认值。
+- 向导写入的是无缩进的紧凑 JSON，上面的代码块仅为便于阅读而格式化。
+- `pnpm tsx ./src/main.ts --fixConfig` 会重新生成并整份覆盖该文件；手动修改后下次启动生效。
+- `qweather.version` 是应用配置字段，与 `src/main.ts` 里的构建版本 `VERSION`（`v0.01-alpha`）无关。
+- 程序不读取其他 JSON 文件：会话存在 SQLite（`checkpoints.db`）中，密钥在 `.env` 与 `jwt/` 的 PEM 文件中。
 
 ## 已知限制（试验阶段）
 

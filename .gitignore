@@ -55,3 +55,6 @@ desktop.ini
 *.bak
 tmp/
 temp/
+
+# ===== Release file =====
+release/

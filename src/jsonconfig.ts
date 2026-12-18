@@ -3,6 +3,8 @@ import fs from "node:fs/promises"
 import * as saver from "./saver.ts"
 import path from "node:path"
 import  readline  from "readline/promises"
+import {better} from "./better.ts"
+
 
 export const AppConfigSchema = z.object({
     qweather: z.object({
@@ -17,11 +19,12 @@ export const AppConfigSchema = z.object({
 const AppData = new saver.AppDataPath;
 
 export type AppConfig = z.infer<typeof AppConfigSchema>;
-export class jsonConfig {
+
+export class jsonConfig extends better{
 
 
     public constructor () {
-
+        super();
     }
 
     public verifyJsonConfig(text: string) {
@@ -56,14 +59,13 @@ export class jsonConfig {
         await fs.writeFile(path.join(AppData.configdir, "config.json"), JSON.stringify(validated), "utf-8");
 
     }
+//path.join(AppData.configdir, "config.json")
 
-    public async exists(): Promise<boolean> {
-        try{
-            await fs.access(path.join(AppData.configdir, "config.json"), fs.constants.F_OK);
-            
+    public async is_exists(): Promise<boolean> {
+        if(await super.exists(path.join(AppData.configdir, "config.json"))){
             return true;
         }
-        catch (e) {
+        else {
             return false;
         }
     }
@@ -94,7 +96,7 @@ export class jsonConfig {
                     },
                 }
                 await this.writeConfig(Con);
-                if(! await this.exists()){
+                if(! await super.exists(path.join(AppData.configdir, "config.json"))){
                     throw Error(`Failed to initialise config.json: 
                         ${path.join(AppData.configdir, "config.json")}`);
                 }

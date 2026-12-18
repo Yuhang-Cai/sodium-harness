@@ -10,13 +10,13 @@ import path from "node:path"
 import { getWeather, fetchTextFromUrl, initConfiguration } from "./tools";
 import * as saver from "./saver" 
 import * as config from "./jsonconfig.ts"
-
+import * as key from "./sslkey.ts"
 const Config = new config.jsonConfig;
 
 
 
 
-const VERSION = "v0.01-alpha";
+const VERSION = "v0.02-alpha";
 
 
 
@@ -157,8 +157,11 @@ async function main() : Promise<number> {
   try {
     await checkpointer.getTuple({ configurable: { thread_id: "init" } });
     
-    if(! await Config.exists()){
+    if(! await Config.is_exists()){
       await Config.initqs(rl);
+    }
+    if(await key.initKey(key.keyOfModults.QWeather) === key.ReturnCode.Changed){
+      return 1;
     }
     let exp = await initConfiguration();
 
