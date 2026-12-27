@@ -23,4 +23,3 @@ export function openSlot(): string {
   return plain.toString("utf8");
 }
 
-console.error(openSlot());
