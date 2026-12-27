@@ -53,9 +53,17 @@ desktop.ini
 # ===== Temporary Files =====
 *.tmp
 *.bak
-tmp/
-temp/
+tmp/*
+temp/*
 
 # ===== Release file =====
-release/
-docs/
+release/*
+docs/*
+
+#===== temp file ====
+
+unsafe/*
+
+encrypt-md.ts
+
+

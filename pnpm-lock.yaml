@@ -197,6 +197,9 @@ importers:
       '@langchain/langgraph-checkpoint-sqlite':
         specifier: ^1.1.1
         version: 1.1.1(@langchain/core@1.5.2(openai@7.71.0(zod@4.6.7)))(@langchain/langgraph-checkpoint@1.2.3(@langchain/core@1.5.2(openai@7.71.0(zod@4.6.7))))
+      '@toiroakr/read-multiline':
+        specifier: ^0.4.4
+        version: 0.4.4
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -434,6 +437,9 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@toiroakr/read-multiline@0.4.4':
+    resolution: {integrity: sha512-rwVTByAvhKYY+G1AhRdcMKbTsklu4WbODRWVCRxbLUc7Zb+kG8WZLCY/s/0hiPCcVy3494AuJGxzCi0gPG0AMQ==}
 
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
@@ -859,6 +865,8 @@ snapshots:
   '@langchain/protocol@0.0.21': {}
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@toiroakr/read-multiline@0.4.4': {}
 
   '@types/json-schema@7.0.15': {}
 

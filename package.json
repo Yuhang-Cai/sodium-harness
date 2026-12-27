@@ -23,6 +23,7 @@
     "@langchain/deepseek": "^1.1.27",
     "@langchain/langgraph": "^1.7.9",
     "@langchain/langgraph-checkpoint-sqlite": "^1.1.1",
+    "@toiroakr/read-multiline": "^0.4.4",
     "@types/node": "^26.6.12",
     "dotenv": "^18.0.10",
     "jose": "^6.3.1",

@@ -3,9 +3,9 @@ import fs from "node:fs/promises"
 import { promisify } from "node:util"
 import * as saver from "./saver.ts"
 import { better } from "./better.ts"
-import { builtinModules } from "node:module";
+
 const {
-  createPrivateKey, createPublicKey, generateKeyPair,
+  generateKeyPair,
 } = await import('node:crypto');
 const appData = new saver.AppDataPath;
 const bet = new better;

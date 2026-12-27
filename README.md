@@ -3,7 +3,7 @@
 English | [简体中文](#中文版)
 
 > [!WARNING]
-> **Status: early-stage / experimental development (current build version `v0.02-alpha`). For reference only — not for production trial or use.**
+> **Status: early-stage / experimental development (current build version `v0.03-alpha`). For reference only — not for production trial or use.**
 >
 > - **This is not production-grade software.** It has not been security-audited, stress-tested, or verified for stability. **Do not use it in production, in public-facing services, or for any critical business.**
 > - Code, configuration formats, tool interfaces, prompts, and directory layout may change drastically or be scrapped at any time, **with no guarantee of backward compatibility**.
@@ -12,7 +12,7 @@ English | [简体中文](#中文版)
 
 A **terminal-based AI agent testbed (harness)**: a command-line agent built with [LangChain JS](https://js.langchain.com/)'s `createAgent`, with tool calling, multi-session persistence, and streaming output, using DeepSeek as the model provider.
 
-Release report for the current build: [v0.02-alpha release notes](docs/release.md) (Chinese, with an English summary).
+Release report for v0.03-alpha: [docs/release.md](docs/release.md) (English and Chinese; the v0.02-alpha report is archived on the same page). Highlights are also summarized below.
 
 The goal is not to ship a product, but to experiment with how these pieces fit together:
 
@@ -22,26 +22,35 @@ The goal is not to ship a product, but to experiment with how these pieces fit t
 - How tools integrate with third-party APIs that require signed authentication (Ed25519 JWT);
 - How configuration evolves from "hardcoded" to a "first-run wizard + local JSON config".
 
+## What's new in v0.03-alpha
+
+- Agent construction, model setup, and session/thread helpers now live in `src/agent.ts`; `src/main.ts` is a thin CLI layer (flags, input loop, command dispatch).
+- Multi-line input through `@toiroakr/read-multiline`: **Enter** submits, **Shift+Enter** or **Ctrl+J** inserts a newline.
+- New experimental command `/enablespecial true` / `/enablespecial false` toggles an optional extra SYSTEM PROMPT segment at runtime (off by default; see Acknowledgements).
+- First-run JWT key generation prints the public key and continues startup instead of forcing an exit.
+- Version bumped to `v0.03-alpha`; `src/saver.ts` gains a `usageDB` draft for future token accounting (not wired in yet).
+
 ## Features
 
 | Capability | Description |
 | --- | --- |
-| Terminal REPL | Chat turn by turn with streaming output; reasoning content is shown in grey |
+| Terminal REPL | Chat turn by turn with streaming output (multi-line editor: **Enter** submits, **Shift+Enter** / **Ctrl+J** inserts a newline); reasoning content is shown in grey |
 | Multi-session management | One `thread_id` per session; create, list, switch, and delete sessions |
 | Persistent memory | Conversations are stored in local SQLite (LangGraph SQLite checkpointer) and survive restarts |
 | Long-conversation compression | `summarizationMiddleware` summarizes older messages once total tokens exceed 40,000 |
 | Tool calling | `fetch_text_from_url` (fetch web page text), `get_weather` (hourly forecast for the next 24 hours by city) |
 | Authentication | Signs short-lived JWTs (EdDSA) with a local Ed25519 private key via `jose` as Bearer tokens for the QWeather API |
-| Automatic JWT key generation (v0.02-alpha) | If `<config directory>/jwt/ed25519-private.pem` is missing, generates an Ed25519 key pair with Node.js's built-in `node:crypto`, writes both PEM files, prints the public key and QWeather console steps, and exits after generating; the next run proceeds normally |
+| Automatic JWT key generation (v0.02-alpha) | If `<config directory>/jwt/ed25519-private.pem` is missing, generates an Ed25519 key pair with Node.js's built-in `node:crypto`, writes both PEM files, prints the public key and QWeather console steps, then continues startup (bind the public key in the QWeather console and update the config afterwards) |
 | First-run wizard | If `config.json` is missing, interactively asks for QWeather Developer ID / Subject ID / JWT ID / API Host and writes the config |
 | Auto re-signing | JWTs are valid for 15 minutes; at startup and before each user input the program re-signs when fewer than 120 seconds remain |
 | Path lookup | Data directory and JWT path are printed at startup and can be shown again with `/path` inside the CLI |
+| Experimental prompt extension | `/enablespecial true` / `/enablespecial false` switches an optional extra SYSTEM PROMPT segment on or off at runtime; off by default and not persisted (see Acknowledgements) |
 
 ## Tech Stack and Dependencies
 
 ### Runtime Requirements
 
-- **Node.js 20+** (`os-user-dirs` requires 20+; the code uses ESM and top-level `await`; `better-sqlite3` is a native module that must be installed from prebuilt binaries or compiled locally)
+- **Node.js 22.13+ (24 recommended)** — `src/saver.ts` imports the built-in `node:sqlite` module at the top level, so a Node.js version that ships `node:sqlite` is required (the project was developed on Node.js 24). `os-user-dirs` requires 20+; the code uses ESM and top-level `await`; `better-sqlite3` is a native module that must be installed from prebuilt binaries or compiled locally
 - **pnpm** (the repo declares `pnpm@12.26.0` in `packageManager` / `devEngines`)
 - **OpenSSL (optional)**: only needed if you prefer to generate the Ed25519 key pair manually; since v0.02-alpha the key pair is generated automatically with Node.js's built-in `node:crypto`
 - **Network**: access to the DeepSeek API, target web pages, and (for the weather tool) the QWeather API
@@ -59,6 +68,7 @@ All are declared in [`package.json`](package.json); exact versions are locked by
 | `@langchain/deepseek` | `^1.1.27` | 1.1.27 | DeepSeek model integration |
 | `@langchain/langgraph` | `^1.7.9` | 1.7.9 | Agent graph and state management |
 | `@langchain/langgraph-checkpoint-sqlite` | `^1.1.1` | 1.1.1 | SQLite conversation checkpoints (`SqliteSaver`) |
+| `@toiroakr/read-multiline` | `^0.4.4` | 0.4.4 | Multi-line terminal input (Enter submits, Shift+Enter / Ctrl+J inserts a newline) |
 | `zod` | `^4.6.7` | 4.6.7 | Schema validation for `config.json` and tool arguments |
 | `jose` | `^6.3.1` | 6.3.1 | EdDSA JWT signing and PKCS8 private key import |
 | `dotenv` | `^18.0.10` | 18.0.10 | Loads `.env` from the project root |
@@ -73,15 +83,16 @@ All are declared in [`package.json`](package.json); exact versions are locked by
 ```text
 sodium-harness/
 ├── src/
-│   ├── main.ts        # Entry: model init, agent assembly, REPL loop, command handling
+│   ├── main.ts        # CLI entry: argument flags, multi-line input loop, command dispatch, streamed output
+│   ├── agent.ts       # Agent setup: model init, tools, system prompt, middleware, checkpointer, thread helpers
 │   ├── tools.ts       # Tools: weather lookup (JWT signing + auto re-sign), URL text fetch
 │   ├── sslkey.ts      # initKey(): auto-generates the Ed25519 JWT key pair when the private key is missing
 │   ├── jsonconfig.ts  # Config schema, config.json read/write, QWeather config wizard
 │   ├── better.ts      # Small helper base class (async file-exists check)
-│   └── saver.ts       # AppDataPath: resolves and creates config / data directories
+│   └── saver.ts       # AppDataPath: config / data directories; unused usageDB draft
 ├── docs/
 │   ├── sqlite-guide.md   # SQLite cheat sheet (syntax, TS usage, pitfalls)
-│   └── release.md        # Release reports (latest: v0.02-alpha automatic JWT key generation)
+│   └── release.md        # Release reports (latest: v0.03-alpha; v0.02-alpha archived)
 ├── LICENSE.txt        # Full MIT license text
 ├── README.md
 ├── package.json
@@ -89,6 +100,8 @@ sodium-harness/
 ├── pnpm-workspace.yaml
 └── .gitignore
 ```
+
+Only the main source files are listed. Since v0.03-alpha, agent assembly lives in `src/agent.ts`, while `src/main.ts` is a thin CLI layer. `src/main.ts` is still the entry point.
 
 Note: **the JWT keys and `config.json` no longer live in the repository**. They are stored in the `sodium-harness` config directory under the OS user configuration folder (see below). The `.env` file (ignored by `.gitignore`) must be created manually and is normally not included in the downloaded zip.
 
@@ -132,7 +145,7 @@ C:\Users\<username>\AppData\Roaming\sodium-harness\Config
 
 On other systems it follows the platform conventions of `os-user-dirs`; the exact paths are printed at startup and can be shown again with `/path` inside the CLI (the same output also contains `Data Path ...`).
 
-**Since v0.02-alpha you do not need OpenSSL.** If `<config directory>/jwt/ed25519-private.pem` does not exist, `initKey()` in `src/sslkey.ts` generates an Ed25519 key pair using Node.js's built-in `node:crypto`, writes the files below, prints the public key and QWeather console instructions, and then the program exits with code 1 (expected on the first run):
+**Since v0.02-alpha you do not need OpenSSL.** If `<config directory>/jwt/ed25519-private.pem` does not exist, `initKey()` in `src/sslkey.ts` generates an Ed25519 key pair using Node.js's built-in `node:crypto`, writes the files below and prints the public key and QWeather console instructions. Since v0.03-alpha the program then continues starting up (generating a key no longer forces an exit):
 
 ```text
 <config directory>/jwt/ed25519-private.pem   # private key (PKCS8 PEM); read by the program
@@ -145,7 +158,7 @@ After the keys are generated:
 2. Paste the entire content of `ed25519-public.pem` into the public key field and save.
 3. Record the **Credential ID** (the JWT ID / `kid`) and **Project ID** (the Subject ID / `sub`).
 4. Put those values into `config.json`: run `pnpm tsx ./src/main.ts --fixConfig` and enter Developer ID, Subject ID (= Project ID), JWT ID (= Credential ID) and API host.
-5. Run `pnpm tsx ./src/main.ts` again; the existing key is reused and the program starts normally.
+5. Run `pnpm tsx ./src/main.ts` again if needed; the existing key is reused and the program starts normally.
 
 Notes:
 
@@ -171,7 +184,7 @@ pnpm tsx ./src/main.ts
 
 The repository defines no `start` script; use the command above (`pnpm` picks up `tsx` from the local devDependency).
 
-To print the build version and exit without entering the REPL, run `pnpm tsx ./src/main.ts --version` (the value of the `VERSION` constant in `src/main.ts`, currently `v0.02-alpha`).
+To print the build version and exit without entering the REPL, run `pnpm tsx ./src/main.ts --version` (the value of the `VERSION` constant in `src/agent.ts`, currently `v0.03-alpha`).
 
 If `<config directory>/config.json` does not exist, an interactive configuration wizard starts:
 
@@ -190,7 +203,7 @@ The wizard supports only the `qweather` module and writes Developer ID, Subject 
 - The wizard only validates that values are strings, not that they are valid; use your own real QWeather credentials.
 - With invalid/placeholder QWeather credentials (or without a bound public key), `get_weather` returns an authentication error string; chat and the URL fetch tool are unaffected.
 
-After `config.json` exists, the program calls `initKey()` (step 4). On the very first run this auto-generates the key pair and exits with code 1 — that is expected: upload the printed public key to the QWeather console, then update `subjectId` / `jwtId` with the Project ID / Credential ID via `--fixConfig`, and run the command again.
+After `config.json` exists, the program calls `initKey()` (step 4). On the first run this auto-generates the key pair, prints the public key and console instructions, and startup continues. Upload the printed public key to the QWeather console, then update `subjectId` / `jwtId` with the Project ID / Credential ID through `pnpm tsx ./src/main.ts --fixConfig`.
 
 When everything is in place, the program prints the data path and JWT path, replays the latest session's history, and shows the prompt:
 
@@ -198,7 +211,7 @@ When everything is in place, the program prints the data path and JWT path, repl
 Data Path <data directory>
 JWT Path <config directory>/jwt/ed25519-private.pem
 
-(<thread_id>)->>>
+(<thread_id>) <
 ```
 
 ## Interactive Commands
@@ -211,11 +224,12 @@ JWT Path <config directory>/jwt/ed25519-private.pem
 | `/switch <id>` | Switch to the session with that ID and replay its history |
 | `/delete <id>` | Delete the session and its checkpoints |
 | `/path` | Print the data directory and the JWT private key path |
-| `/help` | Print the command cheat sheet (includes `/help` and `/version` themselves) |
-| `/version` | Print the build version (currently `v0.02-alpha`) |
+| `/help` | Print the command cheat sheet (includes `/help`, `/version` and `/enablespecial`) |
+| `/version` | Print the build version (currently `v0.03-alpha`) |
+| `/enablespecial true` / `/enablespecial false` | Turn the optional experimental SYSTEM PROMPT extension on or off for this process (off by default, not persisted; see Acknowledgements) |
 | `/exit` | Quit the program |
 
-`/switch` and startup replay history, showing reasoning content and tool results in grey. `src/main.ts` still contains `printUsage()` (token input/output/cache-hit statistics), but the call in the main loop is currently commented out, so **usage statistics are not printed by default**.
+Input uses a multi-line editor: **Enter** submits, **Shift+Enter** or **Ctrl+J** inserts a newline, arrow keys move the cursor, and Up/Down recall input history. Ctrl+C, or Ctrl+D on empty input, exits the program with code 1. `/switch` and startup replay history, showing reasoning content and tool results in grey. `printUsage()` is commented out in its entirety in `src/agent.ts`, and the `usageDB` draft in `src/saver.ts` is not wired in, so **token usage is not recorded or displayed**.
 
 ## Data and Configuration Storage
 
@@ -229,7 +243,7 @@ Both paths are determined by `os-user-dirs`'s `projectDirs("sodium-harness")`, p
 
 - Session data is maintained by the SQLite checkpointer, which creates its tables automatically; `/list`, `/switch`, and `/delete` query the `checkpoints` table directly.
 - The `config.json` schema is summarized in the next subsection.
-- Deleting `checkpoints.db` clears all local sessions and cannot be undone; deleting `config.json` re-triggers the wizard on next start; deleting the private key makes the next run generate a new key pair and exit (bind the new public key in the QWeather console and update `jwtId` afterwards).
+- Deleting `checkpoints.db` clears all local sessions and cannot be undone; deleting `config.json` re-triggers the wizard on next start; deleting the private key makes the next run generate a new key pair (bind the new public key in the QWeather console and update `jwtId` afterwards).
 
 ### `config.json` structure overview
 
@@ -261,7 +275,7 @@ Notes:
 - All six fields (the nested object plus five strings) are required and validated by zod as strings only; values are not checked for validity, and there are no defaults.
 - The wizard writes compact JSON without indentation; the block above is formatted for readability only.
 - `pnpm tsx ./src/main.ts --fixConfig` regenerates and overwrites the whole file; manual edits take effect on the next run.
-- `qweather.version` is a field of the app config and is unrelated to the build version `VERSION` (`v0.02-alpha`) in `src/main.ts`.
+- `qweather.version` is a field of the app config and is unrelated to the build version `VERSION` (`v0.03-alpha`) in `src/agent.ts`.
 - No other JSON files are read by the program: sessions live in SQLite (`checkpoints.db`), and secrets live in `.env` and the `jwt/` PEM files.
 
 ## Known Limitations (Experimental Stage)
@@ -269,11 +283,12 @@ Notes:
 The following are **expected rough edges of an early-stage version**, not promises on a roadmap:
 
 - **No authentication or isolation**: this is a local CLI with no user model; anyone who can run it can read/write the same session DB, config, and private key.
-- **Model and runtime parameters are hardcoded**: the build version `VERSION = "v0.02-alpha"`, the model name `deepseek:deepseek-flash`, the self-description in the system prompt, `timeout: 120_000`, `maxRetries: 2`, `maxTokens: 393_216`, and the summarization trigger of `40_000` tokens all live in `src/main.ts`; changing them requires editing code.
+- **Model and runtime parameters are hardcoded**: the build version `VERSION = "v0.03-alpha"`, the model name `deepseek:deepseek-flash`, the self-description in the system prompt, `timeout: 120_000`, `maxRetries: 2`, `maxTokens: 393_216`, and the summarization trigger of `40_000` tokens all live in `src/agent.ts`; changing them requires editing code.
 - **Summarization middleware has no keep setting**: `summarizationMiddleware` only sets `trigger`, with `keep` commented out, so how many messages survive compaction relies on library defaults and details from long conversations can be lost.
 - **The config wizard is rudimentary**: only the `qweather` module is supported; input values are not validated; individual fields cannot be edited (`--fixConfig` overwrites the whole file); the `version` field is fixed and unused.
 - **Key auto-generation still needs manual console steps**: a newly generated public key must be uploaded to the QWeather console by hand, and `subjectId` / `jwtId` must then be updated to the resulting Project ID / Credential ID. Only the private key file is checked; a missing or mismatched public key is not detected.
-- **Usage statistics are disabled**: `printUsage()` still reads `usage_metadata.input_token_details.cache_read` without a null guard, and its call in the main loop is commented out.
+- **Usage statistics are disabled**: `printUsage()` is commented out in its entirety in `src/agent.ts`, and the `usageDB` draft in `src/saver.ts` is not wired in; token usage is neither recorded nor displayed.
+- **Experimental prompt extension is in-memory only**: `/enablespecial true` / `/enablespecial false` rebuilds the agent with or without an optional extra SYSTEM PROMPT segment; the setting is not persisted and resets to off on restart, and the extra prompt content may change or be unavailable without notice.
 - **Simple error handling**: tool failures are returned to the model as strings; network errors, rate limits, and model/stream timeouts (120s) have no unified retry, reporting, or recovery; the main function catches errors and exits non-zero.
 - **The fetch tool does not extract article text**: `fetch_text_from_url` returns the raw response body (HTML included), which can consume the context window quickly on large pages.
 - **Reliance on internal table structure**: session management runs SQL directly against the `checkpoints` table and may break after upgrading LangGraph / the SQLite checkpointer.
@@ -290,6 +305,17 @@ The following are **expected rough edges of an early-stage version**, not promis
 ## Disclaimer
 
 This project is provided "AS IS", without warranty of any kind, express or implied. The authors are not liable for any direct or indirect loss arising from the use of this project. **To reiterate: this project is still an early experimental build, for reference only, not for production trial or use — do not run it in production.**
+
+## Acknowledgements and Attribution
+
+Part of the SYSTEM PROMPT in this repository is adapted from the dsh-purge project by 小杨 / YuJunZhiXue.
+
+- Original author: 小杨 / YuJunZhiXue (historical upstream author of dsh-purge)
+- Original repository status: deleted; the original address is no longer accessible
+- Source reference: the community-maintained fork `kingcharleslzy-ai/dsh-purge`, which explicitly "retains the upstream copyright and MIT license" and notes that "historical attribution does not imply verification of the identity of the current GitHub account of the same name"
+- License: MIT, Copyright (c) 2026 小杨
+
+Under the original project's attribution requirements, anyone who borrows its name, ideas, code, or prompts must retain the attribution and source information above.
 
 ## License
 
@@ -314,7 +340,7 @@ Notes:
 [English](#sodium-harness) | 简体中文
 
 > [!WARNING]
-> **状态：早期开发版本（当前构建版本 `v0.02-alpha`，Early-stage / Experimental）。试验开发中，仅供参考，非生产试用。**
+> **状态：早期开发版本（当前构建版本 `v0.03-alpha`，Early-stage / Experimental）。试验开发中，仅供参考，非生产试用。**
 >
 > - **不是生产级软件**，未经过安全审计、压力测试与稳定性验证，**请勿用于生产环境、对外服务或任何关键业务**。
 > - 代码、配置格式、工具接口、提示词、目录结构随时可能被大幅改动甚至推翻，**不保证向后兼容**。
@@ -323,7 +349,7 @@ Notes:
 
 一个**终端里跑的 AI Agent 试验台（Harness）**：用 [LangChain JS](https://js.langchain.com/) 的 `createAgent` 搭建一个带工具调用、多会话持久化和流式输出的命令行智能体，模型侧接 DeepSeek。
 
-当前构建的发布报告：[v0.02-alpha 发布说明](docs/release.md)（中文，附英文摘要）。
+v0.03-alpha 的发布报告：[docs/release.md](docs/release.md)（英文 / 中文；同页保留了 v0.02-alpha 的历史报告）。更新要点也见下文。
 
 项目的重点不在"做一个产品"，而在于试验这些能力如何组合：
 
@@ -333,26 +359,35 @@ Notes:
 - 工具层如何接入需要签名鉴权的第三方 API（Ed25519 JWT）；
 - 配置如何从"硬编码"演进为"首次运行向导 + 本地 JSON 配置"。
 
+## v0.03-alpha 更新要点
+
+- Agent 组装、模型初始化与线程辅助函数集中到 `src/agent.ts`；`src/main.ts` 精简为命令行入口（参数、输入循环、命令分发）。
+- 多行输入（`@toiroakr/read-multiline`）：**Enter** 提交，**Shift+Enter** / **Ctrl+J** 换行。
+- 新增实验性命令 `/enablespecial true` / `/enablespecial false`，运行时开关一段可选的额外 SYSTEM PROMPT（默认关闭，见「致谢与署名」）。
+- 首次运行自动生成 JWT 密钥后会继续启动，不再强制退出。
+- 版本号更新为 `v0.03-alpha`；`src/saver.ts` 增加 `usageDB` 用量库草稿（尚未启用）。
+
 ## 功能概览
 
 | 能力 | 说明 |
 | --- | --- |
-| 终端 REPL | 逐条输入对话，流式打印模型输出；推理内容以灰色显示 |
+| 终端 REPL | 逐条输入对话，流式打印模型输出（多行编辑器：**Enter** 提交，**Shift+Enter** / **Ctrl+J** 换行）；推理内容以灰色显示 |
 | 多会话管理 | 每个会话一个 `thread_id`，支持新建、列出、切换、删除 |
 | 持久化记忆 | 对话保存到本地 SQLite（LangGraph SQLite checkpointer），重启后可继续 |
 | 长对话压缩 | `summarizationMiddleware` 在累计 token 超过 40,000 时自动摘要较早消息 |
 | 工具调用 | `fetch_text_from_url`（抓取网页正文）、`get_weather`（按城市查询未来 24 小时逐小时天气） |
 | 鉴权 | 用本地 Ed25519 私钥 + `jose` 签发短效 JWT（EdDSA），为和风天气（QWeather）API 生成 Bearer Token |
-| 自动生成 JWT 密钥（v0.02-alpha） | 若 `<配置目录>/jwt/ed25519-private.pem` 不存在，则用 Node.js 内置的 `node:crypto` 生成 Ed25519 密钥对，写入两个 PEM 文件、打印公钥与 QWeather 控制台操作步骤，生成后退出；再次运行即可继续 |
+| 自动生成 JWT 密钥（v0.02-alpha） | 若 `<配置目录>/jwt/ed25519-private.pem` 不存在，则用 Node.js 内置的 `node:crypto` 生成 Ed25519 密钥对，写入两个 PEM 文件、打印公钥与 QWeather 控制台操作步骤，随后继续启动（绑定公钥并更新配置后即可使用天气工具） |
 | 首次运行向导 | 无 `config.json` 时交互式询问 QWeather 的 Developer ID / Subject ID / JWT ID / API Host 并写入配置 |
 | 自动续签 | JWT 有效期 15 分钟；启动时以及每次用户输入前检查，剩余不足 120 秒即重新签发 |
 | 路径查询 | 启动时打印数据目录与 JWT 路径，CLI 内可用 `/path` 再次查看 |
+| 实验性提示词扩展 | `/enablespecial true` / `/enablespecial false` 在运行时开关一段可选的额外 SYSTEM PROMPT，默认关闭且不持久化（见「致谢与署名」） |
 
 ## 技术栈与依赖
 
 ### 运行环境
 
-- **Node.js 20+**（`os-user-dirs` 要求 20+；代码使用 ESM 与顶层 `await`；`better-sqlite3` 为原生模块，需要能完成预编译或本地编译安装）
+- **Node.js 22.13+（推荐 24）**（`src/saver.ts` 顶部会 import 内置模块 `node:sqlite`，需要自带该模块的 Node 版本；开发环境为 Node.js 24。`os-user-dirs` 要求 20+；代码使用 ESM 与顶层 `await`；`better-sqlite3` 为原生模块，需要能完成预编译或本地编译安装）
 - **pnpm**（仓库声明 `pnpm@12.26.0`，见 `package.json` 的 `packageManager` / `devEngines`）
 - **OpenSSL（可选）**：仅在你倾向手动生成 Ed25519 密钥对时需要；v0.02-alpha 起默认由 Node.js 内置的 `node:crypto` 自动生成
 - **网络**：访问 DeepSeek API、目标网页，以及（使用天气工具时）QWeather API
@@ -370,6 +405,7 @@ Notes:
 | `@langchain/deepseek` | `^1.1.27` | 1.1.27 | DeepSeek 模型接入 |
 | `@langchain/langgraph` | `^1.7.9` | 1.7.9 | Agent 图与状态管理 |
 | `@langchain/langgraph-checkpoint-sqlite` | `^1.1.1` | 1.1.1 | SQLite 会话检查点（`SqliteSaver`） |
+| `@toiroakr/read-multiline` | `^0.4.4` | 0.4.4 | 多行终端输入（Enter 提交，Shift+Enter / Ctrl+J 换行） |
 | `zod` | `^4.6.7` | 4.6.7 | `config.json` 的 schema 校验、工具参数校验 |
 | `jose` | `^6.3.1` | 6.3.1 | EdDSA JWT 签发、PKCS8 私钥导入 |
 | `dotenv` | `^18.0.10` | 18.0.10 | 加载根目录 `.env` |
@@ -384,15 +420,16 @@ Notes:
 ```text
 sodium-harness/
 ├── src/
-│   ├── main.ts        # 入口：模型初始化、Agent 组装、REPL 主循环与命令处理
+│   ├── main.ts        # 命令行入口：参数、多行输入循环、命令分发、流式输出
+│   ├── agent.ts       # Agent 组装：模型初始化、工具、系统提示词、中间件、检查点、会话辅助函数
 │   ├── tools.ts       # 工具定义：天气查询（JWT 签名 + 自动续签）、URL 文本抓取
 │   ├── sslkey.ts      # initKey()：私钥缺失时自动生成 Ed25519 JWT 密钥对
 │   ├── jsonconfig.ts  # 配置 schema、config.json 读写、QWeather 配置向导
 │   ├── better.ts      # 小工具基类（异步判断文件是否存在）
-│   └── saver.ts       # AppDataPath：解析并创建配置目录 / 数据目录
+│   └── saver.ts       # AppDataPath：配置 / 数据目录；未启用的 usageDB 草稿
 ├── docs/
 │   ├── sqlite-guide.md   # SQLite 速查笔记（语法、TS 用法、坑）
-│   └── release.md        # 发布报告（最新：v0.02-alpha 自动生成 JWT 密钥）
+│   └── release.md        # 发布报告（最新 v0.03-alpha；含 v0.02-alpha 存档）
 ├── LICENSE.txt        # MIT 许可证全文
 ├── README.md
 ├── package.json
@@ -400,6 +437,8 @@ sodium-harness/
 ├── pnpm-workspace.yaml
 └── .gitignore
 ```
+
+目录仅列出主要源文件。v0.03-alpha 起 Agent 组装放在 `src/agent.ts`，`src/main.ts` 只作为精简的命令行入口（启动入口仍是 `src/main.ts`）。
 
 说明：**JWT 密钥与 `config.json` 不再放在仓库里**。它们位于操作系统用户配置目录下的 `sodium-harness` 配置目录（见下节），由 `.gitignore` 忽略的 `.env` 也需自行创建（下载的 zip 中通常不包含）。
 
@@ -443,7 +482,7 @@ C:\Users\<用户名>\AppData\Roaming\sodium-harness\Config
 
 其他系统按 `os-user-dirs` 的平台约定解析；完整路径会在启动后打印，进入 CLI 后也可用 `/path` 再次查看（同一条输出里还有 `Data Path ...`）。
 
-**v0.02-alpha 起不再需要 OpenSSL。** 若 `<配置目录>/jwt/ed25519-private.pem` 不存在，`src/sslkey.ts` 中的 `initKey()` 会用 Node.js 内置的 `node:crypto` 生成一对 Ed25519 密钥，写入下面两个文件、打印公钥与 QWeather 控制台操作步骤，然后程序以退出码 1 结束（首次运行的预期行为）：
+**v0.02-alpha 起不再需要 OpenSSL。** 若 `<配置目录>/jwt/ed25519-private.pem` 不存在，`src/sslkey.ts` 中的 `initKey()` 会用 Node.js 内置的 `node:crypto` 生成一对 Ed25519 密钥，写入下面两个文件、打印公钥与 QWeather 控制台操作步骤，随后继续启动（v0.03-alpha 起，生成密钥不再中止本次启动）：
 
 ```text
 <配置目录>/jwt/ed25519-private.pem   # 私钥（PKCS8 PEM），程序实际读取的文件
@@ -456,7 +495,7 @@ C:\Users\<用户名>\AppData\Roaming\sodium-harness\Config
 2. 把 `ed25519-public.pem` 的全部内容粘贴到公钥字段并保存。
 3. 记下 **Credential ID**（即 JWT ID / `kid`）和 **Project ID**（即 Subject ID / `sub`）。
 4. 把这些值写入 `config.json`：运行 `pnpm tsx ./src/main.ts --fixConfig`，依次输入 Developer ID、Subject ID（= Project ID）、JWT ID（= Credential ID）和 API host。
-5. 再次运行 `pnpm tsx ./src/main.ts`，程序会复用已有密钥并正常启动。
+5. 需要时再次运行 `pnpm tsx ./src/main.ts`，程序会复用已有密钥并正常启动。
 
 要点：
 
@@ -482,7 +521,7 @@ pnpm tsx ./src/main.ts
 
 仓库没有配置 `start` 脚本，请用上面的 `pnpm tsx` 命令运行（`pnpm` 会调用本地 devDependency 中的 `tsx`）。
 
-只查看构建版本、不进入 REPL：`pnpm tsx ./src/main.ts --version`（版本号取自 `src/main.ts` 中的 `VERSION` 常量，当前为 `v0.02-alpha`）。
+只查看构建版本、不进入 REPL：`pnpm tsx ./src/main.ts --version`（版本号取自 `src/agent.ts` 中的 `VERSION` 常量，当前为 `v0.03-alpha`）。
 
 如果 `<配置目录>/config.json` 不存在，程序会进入交互式配置向导：
 
@@ -501,7 +540,7 @@ Enter QWeather API host> ...
 - 向导只做"是否为字符串"的 schema 校验，输入内容不会被验证有效性；QWeather 凭据请填你自己的真实值。
 - 若填写的不是自己的 QWeather 凭据（或未在控制台绑定对应公钥），`get_weather` 会返回鉴权错误字符串，对话与抓取工具不受影响。
 
-`config.json` 就绪后，程序会调用 `initKey()`（见第 4 步）。首次运行时它会自动生成密钥对并以退出码 1 结束——这是预期行为：把打印出的公钥上传到 QWeather 控制台，再用 `--fixConfig` 把 `subjectId` / `jwtId` 更新为 Project ID / Credential ID，然后重新运行即可。
+`config.json` 就绪后，程序会调用 `initKey()`（见第 4 步）。首次运行时它会自动生成密钥对、打印公钥与控制台操作步骤，然后继续启动。把打印出的公钥上传到 QWeather 控制台，再用 `pnpm tsx ./src/main.ts --fixConfig` 把 `subjectId` / `jwtId` 更新为 Project ID / Credential ID 即可。
 
 一切就绪后，程序会打印数据目录与 JWT 路径、回放最近会话的历史记录，并进入提示符：
 
@@ -509,7 +548,7 @@ Enter QWeather API host> ...
 Data Path <数据目录>
 JWT Path <配置目录>/jwt/ed25519-private.pem
 
-(<thread_id>)->>>
+(<thread_id>) <
 ```
 
 ## 交互命令
@@ -522,11 +561,12 @@ JWT Path <配置目录>/jwt/ed25519-private.pem
 | `/switch <id>` | 切换到指定会话并回放其历史消息 |
 | `/delete <id>` | 删除指定会话及其检查点 |
 | `/path` | 打印数据目录路径与 JWT 私钥路径 |
-| `/help` | 打印命令速查（现已包含 `/help` 与 `/version` 自身） |
-| `/version` | 打印构建版本（当前为 `v0.02-alpha`） |
+| `/help` | 打印命令速查（现已包含 `/help`、`/version` 与 `/enablespecial`） |
+| `/version` | 打印构建版本（当前为 `v0.03-alpha`） |
+| `/enablespecial true` / `/enablespecial false` | 在当前进程中开启或关闭可选的实验性 SYSTEM PROMPT 扩展（默认关闭、不持久化，见「致谢与署名」） |
 | `/exit` | 退出程序 |
 
-`/switch` 和启动时会回放历史消息，其中推理内容与工具结果以灰色显示。`src/main.ts` 中保留了 `printUsage()`（统计输入/输出/缓存命中 token）的实现，但主循环里的调用当前被注释掉了，**默认不会打印用量统计**。
+输入使用多行编辑器：**Enter** 提交，**Shift+Enter** 或 **Ctrl+J** 换行，方向键移动光标，上/下方向键可调出输入历史。Ctrl+C，或在空输入时按 Ctrl+D，会以退出码 1 结束程序。`/switch` 和启动时会回放历史消息，其中推理内容与工具结果以灰色显示。`src/agent.ts` 中的 `printUsage()` 已整体注释掉，`src/saver.ts` 中的 `usageDB` 草稿也尚未接入，**因此 token 用量既不会记录也不会显示**。
 
 ## 数据与配置存储
 
@@ -540,7 +580,7 @@ JWT Path <配置目录>/jwt/ed25519-private.pem
 
 - 会话数据由 SQLite checkpointer 自动建表维护；`/list`、`/switch`、`/delete` 通过直接查询 `checkpoints` 表实现。
 - `config.json` 的 schema 见下一小节。
-- 删除 `checkpoints.db` 等同于清空所有本地会话，注意不可恢复；删除 `config.json` 会在下次启动时重新进入向导；删除私钥后下次运行会生成新密钥对并退出（之后需到 QWeather 控制台绑定新公钥并更新 `jwtId`）。
+- 删除 `checkpoints.db` 等同于清空所有本地会话，注意不可恢复；删除 `config.json` 会在下次启动时重新进入向导；删除私钥后下次运行会生成新密钥对（之后需到 QWeather 控制台绑定新公钥并更新 `jwtId`）。
 
 ### `config.json` 结构概览
 
@@ -572,7 +612,7 @@ JWT Path <配置目录>/jwt/ed25519-private.pem
 - 嵌套对象 + 5 个字符串字段全部必填，zod 只校验“是否为字符串”，不校验值是否有效，也没有默认值。
 - 向导写入的是无缩进的紧凑 JSON，上面的代码块仅为便于阅读而格式化。
 - `pnpm tsx ./src/main.ts --fixConfig` 会重新生成并整份覆盖该文件；手动修改后下次启动生效。
-- `qweather.version` 是应用配置字段，与 `src/main.ts` 里的构建版本 `VERSION`（`v0.02-alpha`）无关。
+- `qweather.version` 是应用配置字段，与 `src/agent.ts` 里的构建版本 `VERSION`（`v0.03-alpha`）无关。
 - 程序不读取其他 JSON 文件：会话存在 SQLite（`checkpoints.db`）中，密钥在 `.env` 与 `jwt/` 的 PEM 文件中。
 
 ## 已知限制（试验阶段）
@@ -580,11 +620,12 @@ JWT Path <配置目录>/jwt/ed25519-private.pem
 以下问题都是**早期版本的预期内粗糙**，不是待办清单的承诺：
 
 - **无鉴权与隔离**：这是一个本地 CLI，没有用户体系，任何能运行它的人都能读写同一份会话库、配置和私钥。
-- **模型与运行参数硬编码**：构建版本 `VERSION = "v0.02-alpha"`、模型名 `deepseek:deepseek-flash`、系统提示词里的自称、`timeout: 120_000`、`maxRetries: 2`、`maxTokens: 393_216`、摘要触发阈值 `40_000` tokens 等都写在 `src/main.ts` 里，改动需改代码。
+- **模型与运行参数硬编码**：构建版本 `VERSION = "v0.03-alpha"`、模型名 `deepseek:deepseek-flash`、系统提示词里的自称、`timeout: 120_000`、`maxRetries: 2`、`maxTokens: 393_216`、摘要触发阈值 `40_000` tokens 等都写在 `src/agent.ts` 里，改动需改代码。
 - **摘要中间件未配置保留条数**：`summarizationMiddleware` 只设了 `trigger`，`keep` 被注释掉，压缩后保留多少消息由库默认决定，长对话中的细节可能丢失。
 - **配置向导很简陋**：仅支持 `qweather` 模块；不校验输入值；不支持修改单项（`--fixConfig` 整份覆盖）；`version` 字段固定且未被使用。
 - **自动生成的密钥仍需手动在控制台绑定**：新公钥必须手动上传到 QWeather 控制台，并把 `subjectId` / `jwtId` 更新为得到的 Project ID / Credential ID；程序只检查私钥文件是否存在，不会发现公钥缺失或不匹配。
-- **用量统计被禁用**：`printUsage()` 的实现仍会直接读取 `usage_metadata.input_token_details.cache_read`（缺少空值保护），当前在主循环中已注释掉。
+- **用量统计被禁用**：`src/agent.ts` 中的 `printUsage()` 已整体注释掉，`src/saver.ts` 中的 `usageDB` 草稿也尚未接入；token 用量既不会记录也不会显示。
+- **实验性提示词扩展仅存在于内存**：`/enablespecial true` / `/enablespecial false` 会在带或不带可选额外 SYSTEM PROMPT 的情况下重建 Agent；该开关不持久化，重启后恢复为关闭，额外提示词内容也可能随时变化或不可用。
 - **错误处理较简单**：工具调用失败以字符串形式返回给模型；网络异常、限流、模型或流式超时（120s）没有统一的重试、提示或恢复逻辑；主函数捕获异常后以非零码退出。
 - **抓取工具不解析正文**：`fetch_text_from_url` 返回原始响应文本（HTML 原样返回），大型页面可能迅速消耗上下文。
 - **依赖内部表结构**：会话管理直接对 `checkpoints` 表执行 SQL，升级 LangGraph / SQLite checkpointer 后可能失效。
@@ -601,6 +642,17 @@ JWT Path <配置目录>/jwt/ed25519-private.pem
 ## 免责声明
 
 本项目按"现状"（AS IS）提供，不附带任何明示或暗示的担保。作者不对因使用本项目导致的任何直接或间接损失负责。**再次强调：本项目仍处于早期试验开发阶段，仅供参考，非生产试用，请勿用于生产环境。**
+
+## 致谢与署名
+
+本仓库的 SYSTEM PROMPT 部分基于 小杨 / YuJunZhiXue 的 dsh-purge 项目修改而来。
+
+- 原作者署名：小杨 / YuJunZhiXue（历史上游 dsh-purge 作者）
+- 原仓库状态：已删除，原地址不可访问
+- 来源参考：社区维护版 kingcharleslzy-ai/dsh-purge，该仓库明确“保留上游版权和 MIT 许可证”，并注明“历史署名不代表对当前同名 GitHub 账号身份的核实”
+- 许可证：MIT，Copyright (c) 2026 小杨
+
+根据原项目署名要求，借用其名称、思路、代码或提示词均须保留上述署名与来源信息。
 
 ## 许可证
 
